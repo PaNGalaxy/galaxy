@@ -210,7 +210,14 @@ class PortableDirectoryMetadataGenerator(MetadataCollectionStrategy):
             }
 
         metadata_params_path = os.path.join(metadata_dir, "params.json")
-        datatypes_config = os.path.relpath(datatypes_config, tmp_dir) if datatypes_config else None
+        if datatypes_config:
+            absolute_tmp_dir = os.path.abspath(tmp_dir)
+            absolute_datatypes_config = os.path.abspath(datatypes_config)
+            if (
+                not os.path.isabs(datatypes_config)
+                or os.path.commonpath((absolute_tmp_dir, absolute_datatypes_config)) == absolute_tmp_dir
+            ):
+                datatypes_config = os.path.relpath(datatypes_config, tmp_dir)
         metadata_params = {
             "job_metadata": job_relative_path(job_metadata),
             "provided_metadata_style": provided_metadata_style,
