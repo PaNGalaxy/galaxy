@@ -810,8 +810,11 @@ steps:
         finish_response = self._put(f"jobs/{job_state().json()['id']}/finish")
         self._assert_status_code_is(finish_response, 200)
         wait_on_state(job_state, assert_ok=True, timeout=15)
+        # Finishing early is not stopping: the job collects what the tool produced and
+        # ends up "ok", rather than being marked stopped the way `DELETE` would.
         final_job = self.dataset_populator.get_job_details(job_state().json()["id"], full=True).json()
-        assert True, final_job.status_code["stopped"]
+        assert final_job["state"] == "ok", final_job["state"]
+        assert not final_job.get("stopped"), final_job.get("stopped")
 
     def _get_history_item_as_admin(self, history_id, item_id):
         response = self._get(f"histories/{history_id}/contents/{item_id}?view=detailed", admin=True)
