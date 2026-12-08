@@ -35,7 +35,10 @@ from galaxy.managers.sse import (
     SSEConnectionManager,
     SSEEvent,
 )
-from galaxy.model import User
+from galaxy.model import (
+    Job,
+    User,
+)
 from galaxy.tools import ToolBox
 from galaxy.tools.data_manager.manager import DataManagers
 from galaxy.tools.special_tools import load_lib_tools
@@ -413,6 +416,29 @@ def admin_job_lock(app, **kwargs):
     log.info(f"Administrative Job Lock is now set to {job_lock}. Jobs will {'not' if job_lock else 'now'} dispatch.")
 
 
+def finish_job_early(app, **kwargs):
+    """Stop a running job early but let it finalize the outputs it has produced."""
+    job_id = kwargs.get("job_id")
+    if job_id is None:
+        log.error("Finish job early task received without job_id.")
+        return
+    if not app.is_job_handler:
+        return
+    job = app.model.context.get(Job, job_id)
+    if job is None:
+        log.error(f"Finish job early task failed, job {job_id} not found")
+        return
+    if job.handler != app.config.server_name:
+        # Another handler owns this job and will have received the same message.
+        return
+    if job.finished:
+        log.debug(f"Job {job_id} finished before it could be stopped early")
+        return
+    log.info(f"Stopping job {job_id} early at the request of a user")
+    job_wrapper = app.job_manager.job_handler.job_queue.job_wrapper(job)
+    app.job_manager.job_handler.dispatcher.stop(job, job_wrapper, soft_kill=True)
+
+
 def notify_users(app: "MinimalManagerApp", **kwargs) -> None:
     """Push SSE events to connected users on this worker process."""
     payload = cast(NotifyUsersPayload, kwargs)
@@ -543,6 +569,7 @@ control_message_to_task = {
     "reload_tool_data_tables": reload_tool_data_tables,
     "reload_job_rules": reload_job_rules,
     "admin_job_lock": admin_job_lock,
+    "finish_job_early": finish_job_early,
     "reload_sanitize_allowlist": reload_sanitize_allowlist,
     "recalculate_user_disk_usage": recalculate_user_disk_usage,
     "rebuild_toolbox_search_index": rebuild_toolbox_search_index,
