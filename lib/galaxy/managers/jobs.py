@@ -437,14 +437,31 @@ class JobManager:
             return False
 
     def finish_early(self, job):
-        if not job.finished:
-            try:
+        if job.finished:
+            return False
+
+        try:
+            if self._handles_job(job):
                 job_wrapper = self.app.job_manager.job_handler.job_queue.job_wrapper(job)
                 self.app.job_manager.job_handler.dispatcher.stop(job, job_wrapper, soft_kill=True)
-                return True
-            except Exception as e:
-                log.error("Job Runner does not support stopping job early.")
-        return False
+            else:
+                self.app.queue_worker.send_control_task("finish_job_early", kwargs={"job_id": job.id})
+
+            return True
+        except Exception:
+            log.exception(f"Unable to stop job {job.id} early.")
+
+            return False
+
+    def _handles_job(self, job) -> bool:
+        """Is this process the job handler that owns ``job``?"""
+        if not self.app.is_job_handler:
+            return False
+        if not self.app.config.track_jobs_in_database:
+            # Jobs are not assigned to a named handler, so whoever is a handler is *the*
+            # handler.
+            return True
+        return job.handler == self.app.config.server_name
 
 
 class JobSearch:
